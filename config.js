@@ -10,7 +10,7 @@ var RoadVisionConfig = {
     // API Configuration
     // For local development: 'http://localhost:8000'
     // For production: update to your deployed backend URL (e.g., 'https://api.roadvision.com')
-    API_BASE_URL: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    API_BASE_URL: (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port !== '8000'
         ? 'http://localhost:8000'
         : window.location.origin,
 

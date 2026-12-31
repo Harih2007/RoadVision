@@ -283,18 +283,9 @@ def recognize_plate(plate_image: np.ndarray, preprocessed_image: np.ndarray = No
     """
     Recognize text from a plate crop image using the optimal fallback chain.
 
-    Optimized Fallback Chain (PaddleOCR Primary for speed):
-      1. PaddleOCR (threshold: 0.30) - Primary engine (fast, already loaded)
-      2. EasyOCR (threshold: 0.25) - Secondary deep learning option
-      3. Tesseract (threshold: 0.25) - Final fallback for simple text
-      4. CRNN (if weights available) - Custom training fallback
-
-    Engine-specific confidence thresholds ensure optimal accuracy while
-    maintaining intelligent fallback behavior.
-
     Args:
-        plate_image: BGR plate crop (best for DL models like Paddle/EasyOCR).
-        preprocessed_image: Preprocessed grayscale binary image (best for Tesseract).
+        plate_image: BGR plate crop.
+        preprocessed_image: Preprocessed grayscale binary image.
 
     Returns:
         (recognized_text, confidence) tuple.
@@ -303,43 +294,42 @@ def recognize_plate(plate_image: np.ndarray, preprocessed_image: np.ndarray = No
     if plate_image is None or plate_image.size == 0:
         return "", 0.0
 
-    # 1. Try PaddleOCR first - Fast and already loaded (threshold: 0.30)
-    text, confidence = _paddleocr_recognize(plate_image)
-    if text and confidence >= 0.30:
-        logger.info(f"✓ Final result from PaddleOCR: '{text}' (conf: {confidence:.2f})")
-        return text, confidence
-
-    # 2. Try EasyOCR - Best for license plates but slower (threshold: 0.25)
-    text, confidence = _easyocr_recognize(plate_image)
-    if text and confidence >= 0.25:
-        logger.info(f"✓ Final result from EasyOCR: '{text}' (conf: {confidence:.2f})")
-        return text, confidence
-
-    # 3. Try Tesseract (threshold: 0.25)
-    # Use preprocessed (binary) image for Tesseract if provided
-    tess_input = preprocessed_image if preprocessed_image is not None else plate_image
-    text, confidence = _tesseract_recognize(tess_input)
-    if text and confidence >= 0.25:
-        logger.info(f"✓ Final result from Tesseract: '{text}' (conf: {confidence:.2f})")
-        return text, confidence
-
-    # 4. Try Custom CRNN as final fallback (if weights available)
+    # 1. If CRNN trained weights exist, try CRNN first (extremely fast ~5ms)
     model = _load_model()
     if model is not None:
         tensor = preprocess_for_crnn(plate_image)
         if tensor is not None:
             try:
                 with torch.no_grad():
-                    output = model(tensor)  # (1, seq_len, num_classes)
+                    output = model(tensor)
                     text, confidence = _ctc_decode(output[0])
-                    if text:
+                    if text and confidence >= 0.30:
                         logger.info(f"✓ Final result from CRNN: '{text}' (conf: {confidence:.2f})")
                         return text, confidence
             except Exception as e:
                 logger.error(f"CRNN recognition error: {e}")
 
-    # All engines failed
-    logger.warning("All OCR engines failed to recognize plate text")
+    # 2. Try EasyOCR (primary accurate engine on CPU)
+    text, confidence = _easyocr_recognize(plate_image)
+    if text and confidence >= 0.20:
+        logger.info(f"✓ Final result from EasyOCR: '{text}' (conf: {confidence:.2f})")
+        return text, confidence
+
+    # 3. Try PaddleOCR if installed
+    if _paddle_reader is not None:
+        text, confidence = _paddleocr_recognize(plate_image)
+        if text and confidence >= 0.25:
+            logger.info(f"✓ Final result from PaddleOCR: '{text}' (conf: {confidence:.2f})")
+            return text, confidence
+
+    # 4. Try Tesseract as last resort if available
+    tess_input = preprocessed_image if preprocessed_image is not None else plate_image
+    text, confidence = _tesseract_recognize(tess_input)
+    if text and confidence >= 0.25:
+        logger.info(f"✓ Final result from Tesseract: '{text}' (conf: {confidence:.2f})")
+        return text, confidence
+
+    logger.debug("All OCR engines failed to recognize plate text")
     return "", 0.0
 
 
@@ -400,7 +390,7 @@ def _get_easyocr_reader():
 
 def _easyocr_recognize(plate_image: np.ndarray) -> Tuple[str, float]:
     """
-    Recognize plate text using EasyOCR (best for license plates).
+    Recognize plate text using EasyOCR (optimized for speed on CPU).
     
     Returns:
         (text, confidence) tuple.
@@ -410,46 +400,43 @@ def _easyocr_recognize(plate_image: np.ndarray) -> Tuple[str, float]:
         return "", 0.0
 
     try:
-        logger.debug("Attempting EasyOCR recognition...")
-        # Enhanced preprocessing specifically for EasyOCR
+        # Fast preprocessing specifically for EasyOCR
         if len(plate_image.shape) == 3:
             gray = cv2.cvtColor(plate_image, cv2.COLOR_BGR2GRAY)
         else:
             gray = plate_image.copy()
         
-        # Aggressive upscaling for better character recognition
+        # Moderate upscale for clean character recognition
         h, w = gray.shape
-        target_height = 120
-        if h < target_height:
+        target_height = 80
+        if h < target_height and h > 0:
             scale = target_height / h
-            gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-            h, w = gray.shape
+            new_w = min(int(w * scale), 400)
+            gray = cv2.resize(gray, (new_w, target_height), interpolation=cv2.INTER_LINEAR)
         
-        # Advanced denoising
-        gray = cv2.fastNlMeansDenoising(gray, None, h=10, templateWindowSize=7, searchWindowSize=21)
+        # Fast edge-preserving filter (replaces slow cv2.fastNlMeansDenoising)
+        gray = cv2.bilateralFilter(gray, 5, 50, 50)
         
-        # Strong CLAHE for contrast
-        clahe = cv2.createCLAHE(clipLimit=3.5, tileGridSize=(8, 8))
+        # CLAHE for contrast enhancement
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
         enhanced = clahe.apply(gray)
         
-        # Sharpening to enhance edges
-        kernel_sharpen = np.array([[-1,-1,-1], [-1, 9,-1], [-1,-1,-1]])
-        sharpened = cv2.filter2D(enhanced, -1, kernel_sharpen)
-        
         # Convert back to BGR for EasyOCR
-        bgr = cv2.cvtColor(sharpened, cv2.COLOR_GRAY2BGR)
+        bgr = cv2.cvtColor(enhanced, cv2.COLOR_GRAY2BGR)
         
-        # Try with very permissive settings
-        results = reader.readtext(
-            bgr,
-            detail=1,
-            paragraph=False,
-            allowlist='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-            batch_size=1,
-            width_ths=0.5,  # More permissive word grouping
-            height_ths=0.5,
-            decoder='greedy'  # Faster, often better for plates
-        )
+        with torch.inference_mode():
+            results = reader.readtext(
+                bgr,
+                detail=1,
+                paragraph=False,
+                allowlist='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+                batch_size=1,
+                width_ths=0.6,
+                height_ths=0.6,
+                mag_ratio=1.0,
+                canvas_size=640,
+                decoder='greedy'
+            )
         
         if not results:
             logger.debug("EasyOCR: No text detected")
@@ -459,12 +446,13 @@ def _easyocr_recognize(plate_image: np.ndarray) -> Tuple[str, float]:
         texts = []
         confidences = []
         for (bbox, text, conf) in results:
-            if conf >= 0.15:  # Very low threshold to catch more text
-                texts.append(text.strip())
-                confidences.append(conf)
+            clean_t = text.strip()
+            if conf >= 0.15 and clean_t:
+                texts.append(clean_t)
+                confidences.append(float(conf))
         
         if not texts:
-            logger.debug("EasyOCR: No text with sufficient confidence (threshold: 0.15)")
+            logger.debug("EasyOCR: No text with sufficient confidence")
             return "", 0.0
         
         combined_text = ''.join(texts).upper()

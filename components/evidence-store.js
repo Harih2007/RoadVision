@@ -58,7 +58,7 @@ async function saveEvidence(detection, dataUrl) {
     corrected: detection.correct_plate,
     violation: detection.violation,
     confidence: detection.confidence,
-    frame: detection.frame || null,
+    frame: detection.frame ?? null,
     image: dataUrl,
     sha256_hash: hash,
     timestamp: new Date().toISOString()

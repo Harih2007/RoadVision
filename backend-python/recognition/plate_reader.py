@@ -616,84 +616,58 @@ def _apply_position_based_corrections(text: str) -> str:
     return ''.join(corrected)
 
 
-def read_plate(plate_image: np.ndarray, preprocessed_image: np.ndarray = None) -> Optional[str]:
+def read_plate_with_confidence(plate_image: np.ndarray, preprocessed_image: np.ndarray = None) -> Tuple[Optional[str], float]:
     """
-    Read text from a plate crop image using CRNN/PaddleOCR/Tesseract.
-
-    Pipeline:
-      1. OCR recognition → raw text + confidence
-      2. Confidence filter (≥ 0.25)
-      3. Clean text
-      4. Garbage rejection
-      5. Return text (validation is lenient to show more results)
-
-    Args:
-        plate_image: Raw BGR plate crop (for PaddleOCR).
-        preprocessed_image: Preprocessed grayscale plate (for Tesseract).
-
-    Returns:
-        Cleaned plate text or None if unreadable/garbage.
+    Read text from a plate crop image and return both (cleaned_text, confidence) in a single pass.
     """
     if plate_image is None or plate_image.size == 0:
-        return None
+        return None, 0.0
 
     try:
-        # Use preprocessed image for Tesseract if available
         ocr_image = preprocessed_image if preprocessed_image is not None else plate_image
         raw_text, confidence = recognize_plate(plate_image, ocr_image)
 
         if not raw_text:
-            logger.debug("OCR returned empty text")
-            return None
+            return None, 0.0
             
         if confidence < OCR_MIN_CONFIDENCE:
             logger.debug(f"OCR confidence too low: '{raw_text}' ({confidence:.2f})")
-            return None
+            return None, float(confidence)
 
         cleaned = clean_text(raw_text)
-        
-        # Apply position-based corrections (e.g., 0→O in letter positions, O→0 in digit positions)
-        # This ensures the plate text matches the expected Indian format before validation
         cleaned = _apply_position_based_corrections(cleaned)
         
         logger.info(f"OCR: '{raw_text}' → cleaned: '{cleaned}' (conf: {confidence:.2f})")
 
         if is_garbage_text(cleaned):
             logger.debug(f"Rejected as garbage: '{cleaned}'")
-            return None
+            return None, 0.0
 
-        # Very lenient validation - just check basic structure
-        if len(cleaned) >= 6 and len(cleaned) <= 12:
-            # Has at least 2 letters and 1 digit? Good enough!
+        if 5 <= len(cleaned) <= 12:
             letter_count = sum(1 for c in cleaned if c.isalpha())
             digit_count = sum(1 for c in cleaned if c.isdigit())
-            
-            if letter_count >= 2 and digit_count >= 1:
-                logger.info(f"Accepted plate: '{cleaned}'")
-                return cleaned
+            if letter_count >= 1 and digit_count >= 1:
+                return cleaned, float(confidence)
         
-        logger.debug(f"Rejected: basic validation failed: '{cleaned}'")
-        return None
+        return None, 0.0
 
     except Exception as e:
         logger.error(f"Plate read error: {e}")
-        return None
+        return None, 0.0
+
+
+def read_plate(plate_image: np.ndarray, preprocessed_image: np.ndarray = None) -> Optional[str]:
+    """
+    Read text from a plate crop image using CRNN/EasyOCR.
+    """
+    text, _ = read_plate_with_confidence(plate_image, preprocessed_image)
+    return text
 
 
 def get_read_confidence(plate_image: np.ndarray, preprocessed_image: np.ndarray = None) -> float:
     """
     Get the OCR recognition confidence for a plate image.
-
-    Returns:
-        Float between 0 and 1. Returns 0.0 on failure.
     """
-    if plate_image is None or plate_image.size == 0:
-        return 0.0
+    _, conf = read_plate_with_confidence(plate_image, preprocessed_image)
+    return conf
 
-    try:
-        ocr_image = preprocessed_image if preprocessed_image is not None else plate_image
-        _, confidence = recognize_plate(plate_image, ocr_image)
-        return confidence
-    except Exception as e:
-        logger.error(f"OCR confidence error: {e}")
-        return 0.0

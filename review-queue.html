@@ -6,7 +6,7 @@
   <title>RoadVision — Review Queue</title>
   <link rel="stylesheet" href="styles.css?v=orient" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-</head>
+<link rel="stylesheet" href="operations.css"><script defer src="operations.js"></script><link rel="stylesheet" href="workspace.css"></head>
 <body>
   <div class="app-layout">
     <!-- Sidebar Slot -->
@@ -235,7 +235,7 @@
            * TODO: Wire bounding box overlay to backend response data when YOLOv8 detection.bbox
            * (e.g. [x%, y%, w%, h%] or [xmin, ymin, xmax, ymax]) is returned in full video pipeline payload.
            */
-          if (item.bbox && Array.isArray(item.bbox) && item.bbox.length >= 4) {
+          if (!item.plate_image && item.bbox && Array.isArray(item.bbox) && item.bbox.length >= 4) {
             const canvas = document.getElementById(`bbox-canvas-${idx}`);
             const img = document.getElementById(`img-target-${idx}`);
             if (img && canvas) {
@@ -280,10 +280,7 @@
       }
 
       // Submit operator correction via Detection API (persists in localStorage & backend API)
-      await RoadVisionAPI.Detection.correct(keyId, correctedVal, 'confirmed');
-      if (rawPlate && rawPlate !== keyId) {
-        await RoadVisionAPI.Detection.correct(rawPlate, correctedVal, 'confirmed');
-      }
+      try{await RoadVisionAPI.Detection.correct(keyId, correctedVal, 'confirmed');}catch{alert('Review not saved. Check the connection and retry.');return}
 
       // Record audit event
       if (window.RoadVisionAudit) {
@@ -314,10 +311,7 @@
       if (!confirm('Mark this plate detection as rejected / unreadable?')) return;
 
       // Submit operator rejection via Detection API
-      await RoadVisionAPI.Detection.correct(keyId, null, 'rejected');
-      if (rawPlate && rawPlate !== keyId) {
-        await RoadVisionAPI.Detection.correct(rawPlate, null, 'rejected');
-      }
+      try{await RoadVisionAPI.Detection.correct(keyId, null, 'rejected');}catch{alert('Review not saved. Check the connection and retry.');return}
 
       // Record audit event
       if (window.RoadVisionAudit) {

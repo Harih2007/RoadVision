@@ -6,7 +6,7 @@
   <title>RoadVision — Detections</title>
   <link rel="stylesheet" href="styles.css?v=orient" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-</head>
+<script src="config.js"></script><link rel="stylesheet" href="operations.css"><script defer src="operations.js"></script><link rel="stylesheet" href="workspace.css"></head>
 <body>
   <div class="app-layout">
     <!-- Sidebar Slot -->
@@ -22,7 +22,7 @@
         <!-- Page Intro & Scoped Search Bar -->
         <div class="section-header" style="margin-bottom:20px; flex-wrap:wrap; gap:14px;">
           <div>
-            <h2>Illegal Plate Detections</h2>
+            <h2>Flagged detections</h2>
             <p style="color:var(--text-muted); font-size:13px; margin-top:3px;">
               Real-time feed of traffic rule violations and non-compliant number plates.
             </p>
@@ -178,13 +178,18 @@
                   <span class="detection-label">Confidence</span>
                   <div>${confidenceBadge(confidence).html}</div>
                 </div>
-                <button class="btn-evidence" 
-                        data-plate="${det.detected_plate}" 
-                        data-corrected="${(det.correct_plate != null && det.correct_plate !== 'null') ? det.correct_plate : ''}" 
-                        data-violation="${det.violation}" 
-                        data-confidence="${confidence}">
-                  <span class="material-symbols-outlined" style="font-size:16px">photo_camera</span> View Evidence
-                </button>
+                <div class="detection-card-actions">
+                  <button class="btn-evidence" 
+                          data-plate="${det.detected_plate}" 
+                          data-corrected="${(det.correct_plate != null && det.correct_plate !== 'null') ? det.correct_plate : ''}" 
+                          data-violation="${det.violation}" 
+                          data-confidence="${confidence}">
+                    <span class="material-symbols-outlined" style="font-size:16px">photo_camera</span> View Evidence
+                  </button>
+                  <button class="btn-delete-card" onclick="deleteFlaggedDetection(${det.id ? `'${det.id}'` : 'null'}, '${det.detected_plate}')">
+                    <span class="material-symbols-outlined" style="font-size:16px">delete</span> Delete
+                  </button>
+                </div>
               </div>
             </div>
           `;
@@ -193,6 +198,19 @@
         loadingState.style.display = 'none';
         wireUpEvidenceButtons();
       }
+
+      window.deleteFlaggedDetection = async function(detId, plate) {
+        const targetId = detId;
+        if (!targetId || !confirm('Delete this detection from the camera history?')) return;
+        try {
+          await RoadVisionAPI.Detection.delete(targetId);
+          allViolations = allViolations.filter(d => d.id != detId);
+          flaggedNumber.textContent = allViolations.length;
+          renderCards(allViolations);
+        } catch (e) {
+          alert('Could not delete this record. Check your connection and try again.');
+        }
+      };
 
       function filterDetections() {
         const query = (searchInput.value || '').trim().toLowerCase();

@@ -41,6 +41,7 @@ function mergeLocalReviews(detections) {
   const reviews = getLocalReviews();
   console.log('[DEBUG] mergeLocalReviews reading stored reviews:', reviews);
   return detections.map(det => {
+    if (det.review_status) return {...det, reviewed:true,status:det.review_status};
     const cleanPlate = det.detected_plate ? det.detected_plate.replace(/\s+/g, '').toUpperCase() : '';
     // Check by id, string id, detected_plate, or clean plate
     const review = (det.id && reviews[det.id]) ||
@@ -59,65 +60,6 @@ function mergeLocalReviews(detections) {
     }
     return det;
   });
-}
-
-/**
- * Mock fallback detections containing a mix of high, medium, and low confidence scores
- * to ensure all visual tiers (>85%, 60-85%, <60%) and the Review Queue work out-of-the-box.
- */
-function getMockDetections() {
-  return [
-    {
-      id: 101,
-      detected_plate: "DL01CA1234",
-      correct_plate: "DL 01 CA 1234",
-      violation: "Speeding",
-      confidence: 0.94,
-      timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-      bbox: [30, 40, 20, 10],
-      vehicle_info: { registered: true, owner_name: "Aarav Sharma", vehicle_type: "Sedan", model: "Honda City" }
-    },
-    {
-      id: 102,
-      detected_plate: "MH12AB5678",
-      correct_plate: null,
-      violation: "Red Light Violation",
-      confidence: 0.78,
-      timestamp: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-      bbox: [45, 35, 18, 9],
-      vehicle_info: { registered: true, owner_name: "Priya Patel", vehicle_type: "SUV", model: "Hyundai Creta" }
-    },
-    {
-      id: 103,
-      detected_plate: "KA05XY9999",
-      correct_plate: null,
-      violation: "Wrong Way Driving",
-      confidence: 0.52,
-      timestamp: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
-      bbox: [20, 50, 22, 11],
-      vehicle_info: { registered: false, owner_name: null, vehicle_type: null, model: null }
-    },
-    {
-      id: 104,
-      detected_plate: "TN09BC4321",
-      correct_plate: null,
-      violation: "No Helmet",
-      confidence: 0.45,
-      timestamp: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
-      bbox: [55, 60, 15, 8],
-      vehicle_info: { registered: true, owner_name: "Karthik Raja", vehicle_type: "Two Wheeler", model: "Royal Enfield" }
-    },
-    {
-      id: 105,
-      detected_plate: "UP16Z0001",
-      correct_plate: "UP 16 Z 0001",
-      violation: null,
-      confidence: 0.89,
-      timestamp: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
-      bbox: [35, 30, 19, 9],
-      vehicle_info: { registered: true, owner_name: "Vikram Singh", vehicle_type: "Luxury SUV", model: "Fortuner" }
-    }
-  ];
 }
 
 // Camera API
@@ -176,13 +118,9 @@ const DetectionAPI = {
         const data = await response.json();
         rawDetections = data.detections || [];
       } else {
-        rawDetections = getMockDetections();
+        throw new Error("Detection data unavailable");
       }
-    } catch (e) {
-      console.warn('Backend API unreachable. Falling back to local mock detections.', e);
-      rawDetections = getMockDetections();
-    }
-
+    } catch (e) {window.dispatchEvent(new Event("rv-unavailable")); throw e;}
     if (violationsOnly) {
       rawDetections = rawDetections.filter(d => d.violation);
     }
@@ -199,46 +137,17 @@ const DetectionAPI = {
    *   Persists correction in localStorage under 'roadvision_reviews' so that review decisions
    *   instantly update the UI across pages even without an active backend.
    */
-  async correct(detectionIdOrPlate, correctedPlate, status = 'confirmed') {
-    const key = String(detectionIdOrPlate);
-    const cleanPlate = typeof detectionIdOrPlate === 'string' ? detectionIdOrPlate.replace(/\s+/g, '').toUpperCase() : '';
-
-    // 1. Update localStorage for instant frontend reactivity & offline demo
-    const reviews = getLocalReviews();
-    const reviewData = {
-      correct_plate: status === 'rejected' ? 'REJECTED/UNREADABLE' : correctedPlate,
-      status: status,
-      timestamp: new Date().toISOString()
-    };
-
-    reviews[key] = reviewData;
-    if (cleanPlate) reviews[cleanPlate] = reviewData;
-
-    try {
-      localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(reviews));
-      console.log(`[DEBUG] Saved correction write for key='${key}', cleanPlate='${cleanPlate}':`, reviewData);
-    } catch (e) {
-      console.error('Failed to update local reviews store:', e);
-    }
-
-    // 2. Notify backend API endpoint if available (PATCH /api/detections/{id}/correct)
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/detections/${detectionIdOrPlate}/correct`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          correct_plate: status === 'rejected' ? null : correctedPlate,
-          status: status
-        })
-      });
-      if (response.ok) {
-        return await response.json();
-      }
-    } catch (e) {
-      console.info('Backend PATCH endpoint unavailable; saved to local demo store.', e);
-    }
-
-    return { success: true, key, status, correct_plate: correctedPlate };
+  async correct(id, correctedPlate, status='confirmed') {
+    const res=await fetch(API_BASE_URL+'/api/detections/'+encodeURIComponent(id)+'/correct',{
+      method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({correct_plate:status==='rejected'?null:correctedPlate,status})
+    });
+    if(!res.ok)throw Error('Could not save review');
+    const result=await res.json();
+    const reviews=getLocalReviews();
+    reviews[String(id)]={correct_plate:status==='rejected'?'REJECTED/UNREADABLE':correctedPlate,status,timestamp:new Date().toISOString()};
+    try{localStorage.setItem(LOCAL_REVIEWS_KEY,JSON.stringify(reviews))}catch{}
+    return result;
   },
 
   /**
@@ -249,7 +158,7 @@ const DetectionAPI = {
     const all = await this.getAll(false, 200);
     return all.filter(det => {
       if (det.reviewed) return false;
-      if (det.correct_plate && det.correct_plate !== 'null') return false;
+
       const conf = det.confidence <= 1 ? det.confidence : det.confidence / 100;
       return conf < threshold;
     });
@@ -274,23 +183,30 @@ const DetectionAPI = {
       });
       return await response.json();
     } catch (e) {
-      return { success: true, detection };
+      throw e;
     }
+  },
+
+  // Delete single detection by ID or plate name
+  async delete(id) {
+    if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) throw Error('A saved detection ID is required.');
+    const response = await fetch(API_BASE_URL+'/api/detections/'+id,{method:'DELETE'});
+    if(!response.ok || !(await response.json()).success)throw Error('Could not delete this detection.');
+    try{
+      const key='roadvision_last_results_'+getCurrentCameraId();
+      const cached=JSON.parse(sessionStorage.getItem(key)||'[]');
+      sessionStorage.setItem(key,JSON.stringify(cached.filter(item=>String(item.id)!==String(id))));
+    }catch{}
+    return {success:true};
   },
 
   // Clear all detections
   async clearAll() {
-    const cameraId = getCurrentCameraId();
-    try {
-      localStorage.removeItem(LOCAL_REVIEWS_KEY);
-      const response = await fetch(`${API_BASE_URL}/api/detections/${cameraId}`, {
-        method: 'DELETE'
-      });
-      return await response.json();
-    } catch (e) {
-      localStorage.removeItem(LOCAL_REVIEWS_KEY);
-      return { success: true };
-    }
+    const cameraId=getCurrentCameraId();
+    const response=await fetch(API_BASE_URL+'/api/detections/'+encodeURIComponent(cameraId),{method:'DELETE'});
+    if(!response.ok)throw Error('Could not clear camera history');
+    sessionStorage.removeItem('roadvision_last_results_'+cameraId);
+    return response.json();
   },
 
   // Get stats

@@ -74,10 +74,10 @@ async def verify_auth_token(credentials: Optional[HTTPAuthorizationCredentials] 
       In production government deployments, this dependency verifies asymmetric RS256/Ed25519 JWT
       signatures issued by an enterprise Identity Provider (Keycloak/Okta/OAuth2), checks RBAC roles,
       and validates token expiration & revocation lists against Redis.
-      For hackathon demo mode, incoming Bearer Tokens are logged and validated.
+      This local demo uses operator roles for the interface only.
     """
     if credentials and credentials.credentials:
-        logger.info(f"Authenticated request with Bearer Token: {credentials.credentials[:15]}...")
+        logger.info("Operator request received")
         return {"user": "authenticated_operator", "token": credentials.credentials}
     return {"user": "demo_operator", "role": "Reviewer/Supervisor"}
 
@@ -171,11 +171,14 @@ async def startup_check():
 
     # Check EasyOCR
     try:
-        import easyocr
-        logger.info("  ✓ EasyOCR:         Available")
+        from recognition.crnn_recognizer import _get_easyocr_reader
+        _get_easyocr_reader()
+        logger.info("  ✓ EasyOCR:         Available and warmed up")
         ocr_found = True
     except ImportError:
         logger.debug("  - EasyOCR:         Not installed")
+    except Exception as e:
+        logger.warning(f"  ⚠ EasyOCR warmup error: {e}")
 
     # Check Tesseract
     try:
@@ -207,13 +210,15 @@ async def startup_check():
 @app.post("/analyze-video", dependencies=[Depends(enforce_rate_limit)])
 async def analyze_video(
     video: UploadFile = File(...),
+    camera_id: Optional[str] = Form(None),
     auth: dict = Depends(verify_auth_token)
 ):
     """
     Analyze an uploaded traffic video for illegal number plates.
     Protected by OAuth2 Bearer Auth & Rate Limiting.
     """
-    logger.info(f"Received video upload by user '{auth.get('user')}': {video.filename} ({video.content_type})")
+    target_camera_id = camera_id or "CAM-001"
+    logger.info(f"Received video upload for camera '{target_camera_id}' by user '{auth.get('user')}': {video.filename} ({video.content_type})")
 
     allowed_types = {'video/mp4', 'video/webm', 'video/quicktime', 'video/mov', 'video/x-msvideo'}
     if video.content_type and video.content_type not in allowed_types:
@@ -222,7 +227,7 @@ async def analyze_video(
     MAX_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
     temp_path = None
     try:
-        file_bytes = await video.read()
+        file_bytes = await video.read(MAX_SIZE_BYTES + 1)
         if len(file_bytes) == 0:
             raise HTTPException(status_code=400, detail="Empty video file.")
         if len(file_bytes) > MAX_SIZE_BYTES:
@@ -232,30 +237,32 @@ async def analyze_video(
         temp_path = save_upload_to_temp(file_bytes, suffix=ext)
         logger.info(f"Saved to temp: {temp_path} ({len(file_bytes)} bytes)")
 
-        # Step 1: Process video frames — every 5th frame for speed
+        # Step 1: Process video frames — adaptively sampled for high speed
+        t_start = _time.time()
         logger.info("Starting YOLO + OCR pipeline...")
-        raw_detections = process_video(temp_path, frame_interval=5)
+        from starlette.concurrency import run_in_threadpool
+        raw_detections = await run_in_threadpool(process_video, temp_path, frame_interval=0, max_frames_to_process=50)
         logger.info(f"Raw plate detections from YOLO: {len(raw_detections)}")
 
         if not raw_detections:
-            return JSONResponse(content={"detections": []})
+            return JSONResponse(content={"detections": [], "camera_id": target_camera_id})
 
-        # Step 2: OCR + validation
+        # Step 2: OCR + validation (single-pass per detection)
+        from recognition.plate_reader import read_plate_with_confidence
         plate_detections = {}
 
         for idx, det in enumerate(raw_detections):
-            plate_text = read_plate(det['raw_crop'], det['crop'])
+            plate_text, ocr_conf = read_plate_with_confidence(det['raw_crop'], det['crop'])
             if not plate_text:
                 continue
             normalized = normalize_plate(plate_text)
-            if len(normalized) < 6:
+            if len(normalized) < 5:
                 continue
 
             validation = validate_plate(plate_text, det.get('raw_crop'))
             logger.info(f"Detection {idx}: '{validation.detected_plate}' → {validation.violation or 'None'}")
 
             yolo_conf = det['confidence']
-            ocr_conf = get_read_confidence(det['raw_crop'], det['crop'])
             base_conf = (yolo_conf * 0.4 + ocr_conf * 0.6)
 
             format_boost = 1.0
@@ -282,9 +289,13 @@ async def analyze_video(
                 "font_anomaly": validation.font_anomaly,
                 "confidence": combined_conf,
                 "frame": det['frame_number'],
+                "time_seconds": det['time_seconds'],
+                "frame_width": det['frame_width'],
+                "frame_height": det['frame_height'],
                 "bbox": det['bbox'],
                 "plate_image": plate_image_b64,
                 "source": "video_analysis",
+                "camera_id": target_camera_id,
             }
             if validation.vehicle_info:
                 detection_entry["vehicle_info"] = validation.vehicle_info
@@ -294,7 +305,7 @@ async def analyze_video(
             plate_detections[normalized].append(detection_entry)
 
         # Step 3: Stabilization + deduplication
-        MIN_FRAMES_REQUIRED = 2
+        MIN_FRAMES_REQUIRED = 1
         detections: List[dict] = []
         processed_plates = set()
 
@@ -313,17 +324,21 @@ async def analyze_video(
                 stability_boost = min(1.0, best_detection['confidence'] + (frames_seen - 1) * 0.05)
                 best_detection['confidence'] = round(stability_boost, 2)
                 best_detection['frames_seen'] = frames_seen
+                best_detection['camera_id'] = target_camera_id
+                
+                try:
+                    det_id = db.add_detection(target_camera_id, best_detection)
+                    best_detection['id'] = det_id
+                except Exception as e:
+                    logger.warning(f"Failed to save detection to DB: {e}")
+
                 detections.append(best_detection)
                 processed_plates.add(normalized_plate)
-                try:
-                    db.add_detection('CAM-001', best_detection)
-                except Exception:
-                    pass
 
         detections.sort(key=lambda d: d.get('frame', 0))
-        logger.info(f"Final: {len(detections)} detections (stabilized + deduped)")
+        logger.info(f"Final: {len(detections)} detections for camera {target_camera_id} (stabilized + deduped in {_time.time() - t_start:.2f}s)")
 
-        return JSONResponse(content={"detections": detections})
+        return JSONResponse(content={"detections": detections, "camera_id": target_camera_id})
 
     except HTTPException:
         raise
@@ -342,40 +357,9 @@ async def analyze_video(
 
 # ---- Live Monitoring Endpoint ----
 @app.get("/api/live-detections")
-async def get_live_detections():
-    """
-    Get live plate detections from a camera feed or video stream.
-    
-    For demo purposes, this returns mock detections.
-    In production, this would connect to a live camera feed.
-    """
-    # TODO: Connect to actual camera feed
-    # For now, return mock detections
-    mock_detections = [
-        {
-            "detected_plate": "WB65D18753",
-            "correct_plate": "WB 65 D 18753",
-            "violation": None,
-            "confidence": 0.95,
-            "bbox": [35, 45, 18, 8],  # [x%, y%, width%, height%]
-        },
-        {
-            "detected_plate": "MH12AB1234",
-            "correct_plate": "MH 12 AB 1234",
-            "violation": None,
-            "confidence": 0.92,
-            "bbox": [60, 30, 16, 7],
-        },
-        {
-            "detected_plate": "TN1OAB5678",
-            "correct_plate": "TN10AB5678",
-            "violation": "Character Manipulation",
-            "confidence": 0.88,
-            "bbox": [25, 55, 17, 8],
-        },
-    ]
-    
-    return JSONResponse(content={"detections": mock_detections})
+async def get_live_detections(camera_id: str = "CAM-001"):
+    """Most recently recorded camera observations."""
+    return JSONResponse(content={"detections": db.get_detections(camera_id, limit=20)})
 
 
 # ---- Camera Management Endpoints ----
@@ -459,11 +443,27 @@ async def add_detection(camera_id: str, detection: Detection):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.delete("/api/detections/{camera_id}")
-async def clear_detections(camera_id: str):
-    """Clear all detections for a camera"""
-    db.clear_all_detections(camera_id)
-    return JSONResponse(content={"message": "All detections cleared"})
+@app.delete("/api/detections/{camera_or_id}")
+async def delete_or_clear_detections(camera_or_id: str):
+    """Clear all detections for a camera (if CAM-*) or delete a specific detection (if ID/plate)."""
+    try:
+        if camera_or_id.startswith("CAM-"):
+            db.clear_all_detections(camera_or_id)
+            return JSONResponse(content={"success": True, "message": f"All detections cleared for camera {camera_or_id}"})
+        elif camera_or_id.isdigit():
+            db.delete_detection(int(camera_or_id))
+            return JSONResponse(content={"success": True, "message": f"Detection {camera_or_id} deleted successfully"})
+        else:
+            # Delete by plate name
+            conn = db.get_connection()
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM detections WHERE detected_plate = ?", (camera_or_id,))
+            conn.commit()
+            conn.close()
+            return JSONResponse(content={"success": True, "message": f"Detection {camera_or_id} deleted successfully"})
+    except Exception as e:
+        logger.error(f"Error in delete_or_clear_detections: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 class CorrectionRequest(BaseModel):

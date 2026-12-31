@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Page titles map
   const pageTitles = {
-    index: 'Dashboard',
+    index: 'Analysis', 'camera-profile':'Camera profile',
     monitoring: 'Live Monitoring',
     detections: 'Detections',
     history: 'History',
@@ -317,7 +317,7 @@ async function updateReviewQueueBadgeCount() {
         const idKey = d.id || d.detected_plate;
         const review = reviews[idKey];
         if (review) return false; // Reviewed already
-        if (d.correct_plate && d.correct_plate !== 'null') return false;
+        if(d.review_status)return false;
         const conf = (d.confidence <= 1) ? d.confidence : d.confidence / 100;
         return conf < threshold;
       }).length;

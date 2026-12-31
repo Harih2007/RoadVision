@@ -1,0 +1,404 @@
+:root {
+  --color-primary: #c74120;
+  --color-primary-hover: #9c3418;
+  --primary-dark: #963613;
+  --color-primary-tint: #ffe6db;
+  --color-primary-glow: #f463361a;
+  --bg-body: #f2f2ed;
+  --bg-sidebar: #182020;
+  --bg-header: #fafaf7;
+  --text-primary: #171e1e;
+  --text-muted: #596263;
+  --border-color: #d9ddd8;
+  --radius-lg: 15px;
+  --radius-xl: 20px;
+  --shadow-card: none;
+  --rv: #ff673d;
+}
+body {
+  background: var(--bg-body) !important;
+  color: var(--text-primary);
+}
+body .sidebar {
+  background: #161e1e !important;
+  box-shadow: none !important;
+}
+.sidebar .sidebar-nav a.active {
+  background: var(--rv) !important;
+  color: #171e1e !important;
+  box-shadow: none !important;
+}
+.sidebar .sidebar-brand-icon,
+.login-card .login-brand-icon {
+  background: var(--rv) !important;
+  color: #111 !important;
+  box-shadow: none;
+}
+.header {
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.header-left h2 {
+  font-size: 15px;
+  letter-spacing: -0.03em;
+}
+.header-left h2:before {
+  content: "RoadVision    /    ";
+  white-space: pre;
+  font-weight: 800;
+}
+.main-area .main-content {
+  padding: clamp(22px, 3.5vw, 72px) max(4vw, calc((100vw - 1410px) / 2));
+  scrollbar-width: thin;
+}
+.rv-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 15px;
+  flex-wrap: wrap;
+  margin: 0 0 34px;
+}
+.rv-head small,
+.rv-cover small,
+.upload-zone-inner small,
+.main-content .stat-label {
+  font:
+    500 11px/1.45 "JetBrains Mono",
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.rv-head small {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.rv-head small:before {
+  content: "";
+  display: inline-block;
+  width: 31px;
+  height: 11px;
+  background: repeating-linear-gradient(
+    -60deg,
+    #ef542b 0 3px,
+    transparent 3px 6px
+  );
+}
+.rv-head h1 {
+  font-size: clamp(35px, 4.4vw, 76px);
+  letter-spacing: -0.075em;
+  line-height: 1.07;
+  margin-top: 12px;
+  font-weight: 700;
+}
+#statusRV {
+  background: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: 40px;
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font:
+    500 12px "JetBrains Mono",
+    monospace;
+}
+#statusRV:before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ed6a33;
+}
+#statusRV[data-on="yes"]:before {
+  background: #21865d;
+}
+.main-content .stats-grid {
+  gap: 1px;
+  border: 1px solid var(--border-color);
+  background: var(--border-color);
+  border-radius: 18px;
+  overflow: hidden;
+  margin-bottom: 28px;
+}
+.stats-grid .stat-card,
+.main-content .card,
+.main-content .detection-card {
+  box-shadow: none !important;
+  background: #fff !important;
+  border: 1px solid var(--border-color);
+  backdrop-filter: none;
+  transition: border-color 0.2s;
+}
+.stats-grid .stat-card {
+  border: 0;
+  border-radius: 0;
+  transform: none !important;
+  padding: clamp(18px, 2.25vw, 36px);
+}
+.stat-card .stat-value {
+  font-size: clamp(34px, 3vw, 58px);
+  letter-spacing: -0.06em;
+  font-weight: 600;
+  color: #141d1d;
+}
+.stat-card .stat-row {
+  flex-wrap: wrap;
+}
+.main-content .section-header:has(+ #uploadZone) {
+  display: none;
+}
+.main-content #uploadZone {
+  background: #192120;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  justify-content: flex-start;
+  min-height: clamp(330px, 42vh, 550px);
+  padding: 5%;
+  border: 0;
+  border-radius: 22px;
+  box-shadow: none;
+  transform: none;
+}
+#uploadZone .upload-zone-inner {
+  text-align: left;
+  position: relative;
+  width: 52%;
+  color: #fff;
+  display: block;
+}
+#uploadZone small {
+  color: #ff997c;
+}
+#uploadZone .upload-icon {
+  display: none;
+}
+#uploadZone .upload-title {
+  font-size: clamp(32px, 3.7vw, 66px);
+  line-height: 1.04;
+  font-weight: 600;
+  letter-spacing: -0.065em;
+  max-width: 13ch;
+  color: #fcfaf2;
+  margin: 20px 0 14px;
+}
+#uploadZone .upload-subtitle {
+  font-size: 14px;
+  color: #d4dbda;
+  line-height: 1.5;
+}
+.rv-road {
+  position: absolute;
+  right: 0;
+  height: 100%;
+  width: 51%;
+  object-fit: cover;
+  mask-image: linear-gradient(to right, transparent, #000 22%);
+  z-index: -1;
+  transition: transform 0.65s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+#uploadZone:is(:hover, :focus-visible, .drag-over) .rv-road {
+  transform: scale(1.07);
+}
+.rv-select {
+  display: inline-block;
+  background: var(--rv);
+  color: #191919;
+  font-weight: 700;
+  font-size: 15px;
+  border-radius: 12px;
+  padding: 15px 24px;
+  margin: 25px 0 0;
+}
+#uploadZone:hover .rv-select {
+  background: #ff8968;
+}
+.rv-filter {
+  padding: 14px 18px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #ccc;
+  width: min(100%, 360px);
+  margin: 10px 0;
+}
+[hidden] {
+  display: none !important;
+}
+.main-content .section-header h2,
+.main-content .card-header h2 {
+  letter-spacing: -0.04em;
+}
+.main-content .data-table th {
+  background: #e9ebe5;
+  font:
+    500 11px "JetBrains Mono",
+    monospace;
+  letter-spacing: 0.05em;
+  color: #293132;
+  padding: 17px;
+}
+.main-content .data-table td {
+  padding-block: 18px;
+}
+.main-content .btn-primary,
+.login-wrapper .btn-primary {
+  box-shadow: none !important;
+  background: #c73e1c !important;
+  color: #fff !important;
+}
+.login-wrapper .role-card:is(:hover, .selected) {
+  border-color: #e2522d !important;
+  background: #fff3eb !important;
+  box-shadow: none !important;
+}
+body:has(.login-wrapper) {
+  display: block;
+  overflow: auto;
+  padding: 0 !important;
+}
+.ambient-orb {
+  display: none;
+}
+body .login-wrapper {
+  max-width: none;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+}
+.login-wrapper .login-card {
+  width: min(94%, 500px);
+  margin: 30px auto;
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+.rv-cover {
+  background:
+    linear-gradient(160deg, #161e1e 8%, #161e1ee6 34%, transparent 90%),
+    url(components/fastback.svg) center bottom/cover,
+    #161e1e;
+  align-self: stretch;
+  padding: 9vh 5vw;
+  color: #faf9ee;
+}
+.rv-cover h2 {
+  font-size: clamp(74px, 8.5vw, 176px);
+  line-height: 0.96;
+  letter-spacing: -0.08em;
+  margin: 7vh 0 27px;
+  color: inherit;
+}
+.rv-cover span,
+.rv-cover small {
+  color: var(--rv);
+}
+@media (min-width: 1250px) {
+  body:has(.app-layout) .sidebar {
+    width: 246px !important;
+    visibility: visible !important;
+    transform: none !important;
+  }
+  .app-layout .main-area {
+    margin-left: 246px;
+    width: calc(100% - 246px);
+  }
+  .sidebar-toggle-btn,
+  .sidebar-close-btn,
+  .sidebar-backdrop {
+    display: none !important;
+  }
+  .main-area .main-content {
+    padding-inline: max(3vw, calc((100vw - 1630px) / 2));
+  }
+}
+@media (max-width: 800px) {
+  body .login-wrapper {
+    display: block;
+  }
+  .rv-cover {
+    padding: 32px 6vw;
+    background-position: 60% 60%;
+  }
+  .rv-cover h2 {
+    font-size: 50px;
+    margin: 12px 0;
+  }
+  .rv-cover h2 br {
+    display: none;
+  }
+  .rv-cover h2 br:after {
+    content: " ";
+  }
+  .rv-cover p {
+    display: none;
+  }
+  .login-wrapper .login-card {
+    padding: 10px 15px;
+  }
+  .header-left h2 {
+    font-size: 0;
+  }
+  .header-left h2:before {
+    content: "RoadVision";
+    font-size: 16px;
+  }
+  .rv-head {
+    margin-bottom: 22px;
+  }
+  .rv-head h1 {
+    font-size: 38px;
+  }
+  .main-content .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stats-grid .stat-card {
+    padding: 15px 9px;
+  }
+  .stat-card .stat-trend {
+    display: none;
+  }
+  .main-content .stat-label {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .stat-card .stat-value {
+    font-size: clamp(19px, 5vw, 30px);
+  }
+  .main-content #uploadZone {
+    padding: 27px 22px 165px;
+  }
+  .rv-road {
+    bottom: -25%;
+    width: 100%;
+    height: 75%;
+    mask-image: linear-gradient(transparent, #000 40%);
+  }
+  #uploadZone .upload-zone-inner {
+    width: 100%;
+  }
+  .main-content .section-header {
+    flex-wrap: wrap;
+  }
+  .main-content .card:has(table) {
+    overflow-x: auto;
+  }
+  .header {
+    padding-inline: 12px;
+  }
+  .camera-dropdown-menu {
+    max-width: calc(100vw - 24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

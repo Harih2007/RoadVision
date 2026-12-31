@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 520" fill="none">
+<defs>
+<linearGradient id="body" x2=".1" y2="1"><stop stop-color="#fff9ed"/><stop offset=".28" stop-color="#cbd1ce"/><stop offset=".58" stop-color="#f8f8ec"/><stop offset=".6" stop-color="#8d9d9e"/><stop offset="1" stop-color="#475358"/></linearGradient>
+<linearGradient id="glass" x2=".84" y2="1"><stop stop-color="#597479"/><stop offset=".8" stop-color="#141c21"/></linearGradient>
+<linearGradient id="rim"><stop stop-color="#2e3639"/><stop offset=".55" stop-color="#d4dbd3"/><stop offset="1" stop-color="#323e40"/></linearGradient>
+<pattern id="lines" width="12" height="10" patternUnits="userSpaceOnUse"><path d="M0 1H12" stroke="#59666a" stroke-opacity=".45"/></pattern>
+<pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M0 36V0H36" stroke="#d2e4e4" opacity=".13"/></pattern>
+<g id="wheel">
+<ellipse rx="44" ry="75" fill="#070a0c" stroke="#121619" stroke-width="8"/>
+<ellipse rx="34" ry="62" fill="#111618" stroke="url(#rim)" stroke-width="5"/>
+<g transform="scale(.48 .9)" stroke="url(#rim)" stroke-width="9"><path d="M-64 0H64M0 -64V64M-46 -46L46 46M-46 46L46 -46M-59 -25L59 25M-59 25L59 -25M-25 -59L25 59M-25 59L25 -59"/></g>
+<ellipse rx="10" ry="18" fill="#20292c" stroke="#929e9c" stroke-width="3"/>
+</g>
+</defs>
+<path fill="url(#grid)" d="M0 0h740v520H0z"/>
+<circle cx="438" cy="229" r="202" fill="#ff542e"/>
+<circle cx="438" cy="229" r="223" stroke="#fff" opacity=".3" stroke-dasharray="1 10" stroke-width="10"/>
+<path d="M-100 486L715 333M-50 534L810 350M165 541L755 370" stroke="#ebeae2" stroke-width="2" opacity=".35"/>
+<path d="M-30 459L795 328" stroke="#d6dfde" stroke-width="7" stroke-dasharray="90 67"/>
+<path d="M51 441L350 480 739 343 469 305Z" fill="#090d0f"/>
+<g transform="translate(0 -13)">
+<path d="M82 360L166 369V444Q165 465 100 454L84 440Z" fill="#080b0b"/>
+<use href="#wheel" transform="translate(469 386) skewY(-13)"/>
+<use href="#wheel" transform="translate(643 319) scale(.68 .82)"/>
+<path d="M62 379L53 304L69 263L67 240L92 225L163 211Q241 124 320 120Q402 111 477 142Q514 155 565 218L653 247Q675 254 682 277L690 325L674 340C678 233 608 240 610 354L523 397C534 234 409 276 412 424L327 449L98 415Q69 411 62 379Z" fill="url(#body)" stroke="#1b2426" stroke-width="2"/>
+<path d="M172 211Q233 134 305 133L423 148Q460 155 465 166L365 232Z" fill="url(#glass)" stroke="#1a2427" stroke-width="5"/>
+<path d="M191 207L254 153 280 143 224 209M235 210L300 142 312 144 251 211" fill="#cce9e9" opacity=".12"/>
+<path d="M419 227L476 164Q506 167 553 221L460 244Z" fill="url(#glass)" stroke="#2e373a" stroke-width="4"/>
+<path d="M477 163L508 232" stroke="#182126" stroke-width="9"/>
+<path d="M68 242L357 271L420 238L412 253L360 284L70 256Z" fill="#283337"/>
+<path d="M65 268L358 302L395 284L370 355L80 323Z" fill="#11181b"/>
+<path d="M73 278L359 312L384 300" stroke="#fa492a" stroke-width="9"/><path d="M78 276L358 310L382 299" stroke="#ffb7a9" stroke-width="2"/>
+<path d="M80 297L148 305M270 321L345 329" stroke="#ff4520" stroke-width="13"/>
+<path d="M425 268L650 249L540 284M534 299L603 267L597 335L531 364Z" fill="#253235" opacity=".46"/>
+<path d="M540 251L610 244 602 350 527 382" stroke="#515e60" stroke-width="2"/>
+<path d="M549 216L577 211Q594 211 586 224L559 231Z" fill="#202b2e"/>
+<path d="M72 353L347 390 400 373 390 408 326 438 94 402Z" fill="#181f21"/>
+<path d="M83 359L345 396 392 382 376 402 327 421 100 392Z" fill="url(#lines)"/>
+<path d="M95 387L133 392M285 413L324 418" stroke="#bac3bf" stroke-width="11" stroke-linecap="round"/>
+<g transform="translate(161 318) skewY(7)"><rect width="102" height="35" rx="3" fill="#f7efd8" stroke="#121b20" stroke-width="4"/><text x="51" y="24" fill="#161d20" text-anchor="middle" font-family="monospace" font-size="19" font-weight="bold">RV—ANPR</text></g>
+<path stroke="#ff7846" stroke-width="4" d="M139 324V301H165M263 313H285V338M139 344V367H165M263 379H285V357"/>
+<path d="M140 368L78 465H8" stroke="#ff7749"/><circle cx="8" cy="465" r="4" fill="#ff7749"/>
+</g></svg>

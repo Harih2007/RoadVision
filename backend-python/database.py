@@ -65,6 +65,11 @@ def init_database():
         )
     """)
     
+    # Model suggestions and completed reviews are independent.
+    if "review_status" not in {row[1] for row in cursor.execute("PRAGMA table_info(detections)")}:
+        cursor.execute("ALTER TABLE detections ADD COLUMN review_status TEXT")
+        cursor.execute("UPDATE detections SET review_status='rejected' WHERE correct_plate='REJECTED/UNREADABLE'")
+
     # Create indexes for faster queries
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_detections_camera 
@@ -328,16 +333,17 @@ def update_detection_correction(detection_id_or_plate: str, correct_plate: Optio
     try:
         if str(detection_id_or_plate).isdigit():
             cursor.execute("""
-                UPDATE detections SET correct_plate = ? WHERE id = ?
-            """, (val_to_store, int(detection_id_or_plate)))
+                UPDATE detections SET correct_plate = ?, review_status = ? WHERE id = ?
+            """, (val_to_store, status, int(detection_id_or_plate)))
         else:
             cursor.execute("""
-                UPDATE detections SET correct_plate = ? WHERE detected_plate = ?
-            """, (val_to_store, str(detection_id_or_plate)))
+                UPDATE detections SET correct_plate = ?, review_status = ? WHERE detected_plate = ?
+            """, (val_to_store, status, str(detection_id_or_plate)))
             
+        updated = cursor.rowcount > 0
         conn.commit()
         conn.close()
-        return True
+        return updated
     except Exception as e:
         logger.error(f"Failed to update detection correction: {e}")
         conn.close()
