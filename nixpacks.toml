@@ -4,7 +4,7 @@ providers = ["python"]
 nixPkgs = ["python311", "ffmpeg", "glib", "libGL"]
 
 [phases.install]
-cmds = ["cd backend-python && pip install -r requirements.txt"]
+cmds = ["python3 -m ensurepip --upgrade && cd backend-python && python3 -m pip install -r requirements.txt"]
 
 [start]
-cmd = "cd backend-python && uvicorn main:app --host 0.0.0.0 --port $PORT"
+cmd = "cd backend-python && python3 -m uvicorn main:app --host 0.0.0.0 --port $PORT"
