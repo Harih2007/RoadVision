@@ -1,18 +1,10 @@
 FROM python:3.11-slim-bookworm
-
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    OMP_NUM_THREADS=2
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libglib2.0-0 libgl1 libgomp1 tesseract-ocr \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app/backend-python
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-    torch==2.2.2 torchvision==0.17.2
-COPY backend-python/requirements-cloud.txt ./requirements-cloud.txt
-RUN pip install --no-cache-dir -r requirements-cloud.txt
-COPY backend-python/ ./
-
-CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 ORT_THREADS=2
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY server/requirements.txt ./
+RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+COPY server/api.py server/api.py
+COPY public/models/detector.onnx public/models/rec.onnx public/models/dict.txt public/models/
+USER 10001
+CMD ["sh","-c","exec python -m uvicorn server.api:app --host 0.0.0.0 --port ${PORT:-8000} --limit-concurrency 16 --no-access-log"]

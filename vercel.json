@@ -1,0 +1,37 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=()"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "{server/api.py,public/models/**}",
+      "excludeFiles": "{assets/**,backend-python/**,node_modules/**,dist/**,tests/**,src/**,server/test_api.py,public/*.mp4,public/*.jpg}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/health",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/process-frame",
+      "destination": "/api/index"
+    }
+  ]
+}

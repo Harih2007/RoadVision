@@ -49,3 +49,9 @@ test_*.jpg
 # Temporary files
 *.tmp
 *.temp
+node_modules/
+.env*
+!.env.example
+.rv-data/
+.railway/
+.vercel/

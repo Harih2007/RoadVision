@@ -1,0 +1,11 @@
+backend-python/
+assets/
+components/
+loginpa/
+.venv/
+tests/
+*.db
+*.sqlite*
+**/__pycache__/
+**/*.pyc
+mock-vehicle-data.json
