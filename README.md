@@ -1,171 +1,37 @@
-# RoadVision 🚗
+# RoadVision
 
-AI-powered license plate detection and validation system for traffic enforcement.
+[Open the recognition studio](https://road-vision-ten.vercel.app)
 
-## Overview
+RoadVision reads registration plates in images, browser-decodable videos and camera streams. Start with **Run sample** to analyze a 12-second montage of the six existing example images. The montage is a functional check, not a real traffic benchmark.
 
-RoadVision analyzes traffic camera footage to detect and validate vehicle license plates, identifying potential violations such as:
+## Using the studio
 
-- Character manipulation (O→0, I→1, B→8, S→5)
-- Spacing manipulation
-- Tampered plates
-- Invalid state codes
-- Pattern mismatches
+- Upload a JPG, PNG, WebP or video supported by the browser. MP4 with H.264 is a good first choice. Video analysis samples up to approximately 360 frames per clip. Maximum file size is 250 MB and maximum duration is three minutes.
+- Allow camera permission over HTTPS or localhost. Select a preferred facing direction in Settings. Camera sessions stop at five minutes or 50 tracks. The preview runs separately from inference. Slow devices may show delayed boxes or miss fast vehicles.
+- Stop a session to inspect a track. Select thumbnails, replay retained frames, or click a candidate to see where it came from. The timeline seeks the original clip while it remains available. Reopened sessions contain sampled evidence only.
+- Review uncertain readings manually. **Matched** indicates agreement in the model outputs. It does not validate the plate or identify a vehicle owner. Scores are model outputs, not calibrated probabilities. The format check covers common regional and BH patterns. Other patterns go to review.
+- Use Sessions to search names or plate text, filter by date or source, and delete evidence. Reports export as CSV, JSON or print to PDF. Use only authorized footage and handle exported data privately.
 
-## Features
+## Local setup
 
-- **Video Analysis:** Upload traffic footage for batch processing
-- **Live Monitoring:** Real-time camera feed analysis
-- **Detection History:** Review past detections and violations
-- **Evidence Storage:** Capture and store violation evidence
-- **Indian RTO Validation:** Validates against Indian number plate format (AA NN AA NNNN)
+Use Node 22.18 or newer. Run `npm ci`, `npm test`, then `npm run dev`. Build with `npm run build`. Production serves only the Vite output in dist. The legacy static dashboard and backend-python tree are retained for historical reference. Do not serve the repository root as a static site.
 
-## Tech Stack
+The browser downloads the ONNX models and WebAssembly runtime on first use. Use a modern browser supporting Workers, OffscreenCanvas and WebAssembly. Browser inference does not require cloud keys. Guest sessions use IndexedDB. Disable saving in Settings for temporary sessions. Expiration is checked on opening history and on changes to the retention setting. Clearing site data removes guest history.
 
-**Frontend:**
-- HTML5, CSS3, JavaScript
-- Material Symbols icons
-- LocalStorage for evidence management
+## Recognition
 
-**Backend:**
-- Python 3.8+
-- FastAPI (REST API)
-- YOLOv8 (plate detection)
-- EasyOCR/PaddleOCR/Tesseract (text recognition)
-- OpenCV (video processing)
+The dedicated YOLO plate detector was exported from backend-python/models/license_plate_detector.pt to ONNX at 640 pixels. The OCR model is [English PP-OCRv5 mobile](https://github.com/PaddlePaddle/PaddleOCR) with [ONNX weights and character dictionary](https://huggingface.co/monkt/paddleocr-onnx/tree/main/languages/english). Review upstream licenses before redistributing models.
 
-## Quick Start
+The worker removes overlapping boxes, compares different crop margins, splits likely two-line plates and attempts geometric correction on difficult crops. The tracker considers box overlap, predicted motion, text similarity, time and scene changes. Each track retains up to 16 observations. Candidate weights sum detection score times OCR score across retained observations. A correction keeps the original votes and records a timestamped event. This history is editable application data, not an immutable forensic record.
 
-```bash
-# 1. Install dependencies
-cd RoadVision/backend-python
-pip install -r requirements.txt
+## Optional API
 
-# 2. Start backend
-uvicorn main:app --reload --port 8000
+The same-origin production API uses api/index.py on Vercel. Docker and [Railway](https://roadvision-production-c04fb60b.up.railway.app/health) use server/api.py. Set VITE_API_URL to the Railway origin to use it instead of same-origin processing when rebuilding the frontend. Vercel and Docker pin ONNX Runtime separately for deployment size. The model files are bundled, with no startup downloads. Inference is stateless. Video decoding and tracking stay in the browser. Select server processing in Settings to send individual JPEG frames. The browser falls back to local inference on service failure.
 
-# 3. Start frontend (new terminal)
-cd RoadVision
-python -m http.server 3000
+- Start the API using `docker compose up --build`. Set `VITE_API_URL=http://127.0.0.1:8000` for a local Vite development build. Configure ORIGINS as a comma-separated list of exact trusted frontend origins.
+- GET /health reports readiness after the model warmup. POST /api/process-frame accepts a raw JPEG, PNG or WebP body up to 4 MB and 8 megapixels. Coordinates are normalized left, top, right, bottom. The process has bounded concurrency and a shared request cap. Put a gateway with per-user limits in front of any high-volume deployment.
+- For Python tests install server/requirements.txt and httpx in a clean environment, then run `python -m unittest server.test_api`. The regression tests use two bundled plates. Evaluate separately on representative authorized footage covering night, glare, occlusion, angle, local plate formats and motion before operational use.
 
-# 4. Open browser
-# http://localhost:3000
-```
+## Optional cloud accounts
 
-See [SETUP_GUIDE.md](SETUP_GUIDE.md) for detailed instructions.
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/health` | GET | Health check |
-| `/analyze-video` | POST | Upload video for analysis |
-| `/api/process-frame` | POST | Process single camera frame |
-| `/api/live-detections` | GET | Get live detection stream |
-| `/docs` | GET | Interactive API documentation |
-
-## Detection Pipeline
-
-```
-Video Upload
-    ↓
-Frame Extraction (every 5th frame)
-    ↓
-YOLOv8 Plate Detection
-    ↓
-Geometric Filtering (aspect ratio, size, position)
-    ↓
-Image Preprocessing (CLAHE, adaptive threshold)
-    ↓
-OCR Recognition (CRNN → EasyOCR → PaddleOCR → Tesseract)
-    ↓
-Indian RTO Format Validation
-    ↓
-Violation Detection
-    ↓
-JSON Response
-```
-
-## Configuration
-
-Edit `config.js` to customize:
-
-```javascript
-const RoadVisionConfig = {
-  API_BASE_URL: 'http://localhost:8000',  // Backend URL
-  MAX_VIDEO_DURATION: 60,                  // Max video length (seconds)
-  FRAME_INTERVAL: 5,                       // Process every Nth frame
-  DETECTION_CONFIDENCE_THRESHOLD: 0.6      // Min confidence score
-};
-```
-
-## Project Structure
-
-```
-RoadVision/
-├── index.html                 # Main dashboard
-├── monitoring.html            # Live monitoring
-├── history.html              # Detection history
-├── config.js                 # Configuration
-├── styles.css                # Styling
-├── components/               # UI components
-│   ├── sidebar.html
-│   ├── header.html
-│   ├── evidence-store.js
-│   └── ...
-├── backend-python/
-│   ├── main.py              # FastAPI server
-│   ├── requirements.txt     # Dependencies
-│   ├── models/              # AI models
-│   │   ├── license_plate_detector.pt
-│   │   └── yolov8n.pt
-│   ├── processing/          # Video processing
-│   │   └── video_processor.py
-│   ├── recognition/         # OCR & detection
-│   │   ├── plate_reader.py
-│   │   └── crnn_recognizer.py
-│   └── rules/               # Validation rules
-│       └── plate_rules.py
-└── docs/
-    ├── SETUP_GUIDE.md       # Setup instructions
-    └── ANALYSIS_AND_FIXES.md # Technical analysis
-```
-
-## Validation Rules
-
-RoadVision validates plates against Indian RTO format:
-
-**Format:** `AA NN AA NNNN`
-- AA: State code (2 letters)
-- NN: District code (2 digits)
-- AA: Series letters (1-3 letters)
-- NNNN: Registration number (1-4 digits)
-
-**Supported State Codes:**
-AN, AP, AR, AS, BR, CG, CH, DD, DL, GA, GJ, HP, HR, JH, JK, KA, KL, LA, LD, MH, ML, MN, MP, MZ, NL, OD, PB, PY, RJ, SK, TN, TR, TS, UK, UP, WB
-
-## Performance
-
-- **Frame Processing:** ~200ms per frame (CPU)
-- **Video Analysis:** ~30 seconds for 60-second video
-- **Detection Accuracy:** 85-95% (depends on video quality)
-- **OCR Accuracy:** 80-90% (with fallback chain)
-
-## Troubleshooting
-
-See [SETUP_GUIDE.md](SETUP_GUIDE.md#troubleshooting) for common issues and solutions.
-
-## License
-
-This project is for educational and research purposes.
-
-## Credits
-
-- YOLOv8: Ultralytics
-- License Plate Detector: keremberke/yolov8-license-plate
-- OCR Engines: EasyOCR, PaddleOCR, Tesseract
-
----
-
-**Version:** 2.0.0  
-**Last Updated:** March 14, 2026
+Create a Supabase project and run supabase.sql once. Configure the site URL and allowed authentication redirects, then supply VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY at build time. Only use the public browser key. Enable VITE_GOOGLE_AUTH=true only after configuring the Google provider. Signed-in users save session metadata in Postgres and evidence JSON in their private Storage folder under row-level security policies. Data is isolated from guest history. Expiration is client-triggered. Use scheduled server-side cleanup if you require hard deletion deadlines. Verify isolation with two accounts before production use.

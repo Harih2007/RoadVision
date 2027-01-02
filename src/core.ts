@@ -140,3 +140,38 @@ export function track(
   }
   return tracks;
 }
+
+// An inset of the same plate can produce two intersecting partial boxes.
+// Never concatenate guesses. Require a separate matching full observation.
+export function suppressFragments(reads: Read[]) {
+  const redundant = new Set<Read>();
+  for (const whole of reads) {
+    if (format(whole.text) === "Check format" || whole.confidence < 0.75)
+      continue;
+    const parts = reads.filter(
+      (p) =>
+        p !== whole &&
+        p.text.length >= 4 &&
+        p.text.length < whole.text.length &&
+        format(p.text) === "Check format",
+    );
+    for (const left of parts)
+      for (const right of parts) {
+        if (
+          left === right ||
+          left.box[0] >= right.box[0] ||
+          iou(left.box, right.box) < 0.15
+        )
+          continue;
+        if (
+          whole.text.startsWith(left.text) &&
+          whole.text.endsWith(right.text) &&
+          left.text.length + right.text.length > whole.text.length
+        ) {
+          redundant.add(left);
+          redundant.add(right);
+        }
+      }
+  }
+  return reads.filter((r) => !redundant.has(r));
+}

@@ -460,6 +460,10 @@ function App() {
     snapshot(undefined);
   }
   useEffect(() => {
+    const releaseCamera = () => {
+      if (process.current?.stream) stop();
+    };
+    window.addEventListener("pagehide", releaseCamera);
     const listener = auth?.auth.onAuthStateChange((event, s) => {
       if (event === "PASSWORD_RECOVERY") {
         sessionStorage.recover = "yes";
@@ -477,6 +481,7 @@ function App() {
     });
 
     return () => {
+      window.removeEventListener("pagehide", releaseCamera);
       listener?.data.subscription.unsubscribe();
       stop();
     };

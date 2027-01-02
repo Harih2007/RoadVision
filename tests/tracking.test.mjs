@@ -40,3 +40,16 @@ test("bounded replay and corrections preserve original evidence", () => {
   assert.equal(format("23BH1234AA"), "BH pattern");
   assert.equal(format("ABC"), "Check format");
 });
+import { suppressFragments } from "../src/core.ts";
+test("partial insets need matching full evidence and overlapping boxes", () => {
+  const left = obs("KA01AB", 0.92, [0.1, 0.3, 0.6, 0.6]);
+  const right = obs("AB1234", 0.91, [0.35, 0.3, 0.9, 0.6]);
+  const whole = obs("KA01AB1234");
+  assert.deepEqual(suppressFragments([left, right]), [left, right]);
+  assert.deepEqual(suppressFragments([left, right, whole]), [whole]);
+  assert.equal(
+    suppressFragments([left, { ...right, box: [0.7, 0.3, 0.9, 0.6] }, whole])
+      .length,
+    3,
+  );
+});

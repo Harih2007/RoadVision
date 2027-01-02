@@ -1,3 +1,4 @@
+import { suppressFragments } from "./core";
 import { track, type Read, type Run, type Observation } from "./core";
 export const endpoint = (
   import.meta.env.VITE_API_URL || (import.meta.env.PROD ? location.origin : "")
@@ -210,6 +211,7 @@ export class Pipeline {
       } else reads = await this.local(c);
       if (signal.aborted) return;
       ms = Math.round(performance.now() - before);
+      reads = suppressFragments(reads);
       run.frames++;
       const frame = canvas(
         Math.min(640, c.width),
