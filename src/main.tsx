@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./night.css";
 import {
   consensus,
   format,
@@ -98,92 +99,162 @@ function Dialog({
   );
 }
 function Account({ close }: { close: () => void }) {
-  const [email, setEmail] = useState(""),
+  const [mode, set] = useState(
+    sessionStorage.recover === "yes" ? "new" : "login",
+  );
+  const [email, emailSet] = useState(""),
     [password, pw] = useState(""),
-    [msg, say] = useState("");
-  async function handle(mode: string) {
+    [msg, say] = useState(""),
+    [busy, wait] = useState(false);
+  const title =
+    mode === "login"
+      ? "Sign in"
+      : mode === "signup"
+        ? "Create account"
+        : mode === "reset"
+          ? "Send reset link"
+          : "Update password";
+  const next = (m: string) => {
+    set(m);
+    pw("");
+    say("");
+  };
+  const redirectTo = location.origin + "/";
+  async function submit(action: string) {
+    if (!auth || busy) return;
+    wait(true);
+    say("");
     try {
-      if (!auth) return;
-      const result =
-        mode === "reset"
-          ? await auth.auth.resetPasswordForEmail(email)
-          : mode === "new"
-            ? await auth.auth.updateUser({ password })
-            : mode === "create"
-              ? await auth.auth.signUp({ email, password })
-              : await auth.auth.signInWithPassword({ email, password });
-      if (result.error) throw result.error;
-      if (mode === "create" || mode === "reset")
-        say("Check your email for the link.");
-      else close();
+      const details = { email: email.trim(), password };
+      if (action === "google") {
+        const settings = await fetch(
+          import.meta.env.VITE_SUPABASE_URL.replace(/\/$/, "") +
+            "/auth/v1/settings",
+          { headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY } },
+        );
+        if (!(await settings.json()).external?.google)
+          throw Error(
+            "Google is not enabled for this workspace yet. Please use email.",
+          );
+        const result = await auth.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo },
+        });
+        if (result.error) throw result.error;
+        return;
+      }
+      if (action === "reset") {
+        const { error } = await auth.auth.resetPasswordForEmail(details.email, {
+          redirectTo,
+        });
+        if (error) throw error;
+        say("Check your inbox for a password reset link.");
+        return;
+      }
+      if (action === "new") {
+        const { error } = await auth.auth.updateUser({ password });
+        if (error) throw error;
+      } else {
+        const { data, error } =
+          action === "signup"
+            ? await auth.auth.signUp({
+                ...details,
+                options: { emailRedirectTo: redirectTo },
+              })
+            : await auth.auth.signInWithPassword(details);
+        if (error) throw error;
+        if (!data.session) {
+          next("login");
+          say("Confirm your email, then sign in here.");
+          return;
+        }
+      }
+      close();
     } catch (e) {
       say((e as Error).message);
+    } finally {
+      wait(false);
     }
   }
-  const reset =
-    location.hash.includes("type=recovery") || sessionStorage.recover === "yes";
   return (
     <Dialog close={close}>
-      <h2>{reset ? "Reset password" : "Workspace account"}</h2>
-      {!auth ? (
-        <p>
-          This workspace is running locally. Sessions are saved in this browser.
-          Cloud accounts are available when Supabase is configured.
-        </p>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handle(reset ? "new" : "login");
-          }}
-        >
-          {!reset && (
-            <label>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </label>
-          )}
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => pw(e.target.value)}
-              required
-              minLength={8}
-            />
-          </label>
-          <button className="primary">
-            {reset ? "Update password" : "Sign in"}
-          </button>
-          {!reset && (
-            <>
-              {import.meta.env.VITE_GOOGLE_AUTH === "true" && (
+      <div className="account">
+        <span className="eyebrow">RoadVision / Cloud</span>
+        <h2>{title}</h2>
+        {!auth ? (
+          <p>Local mode. Connect Supabase to sync your sessions.</p>
+        ) : (
+          <>
+            {["login", "signup"].includes(mode) && (
+              <>
                 <button
-                  type="button"
-                  onClick={() =>
-                    auth?.auth.signInWithOAuth({ provider: "google" })
-                  }
+                  className="google"
+                  disabled={busy}
+                  onClick={() => submit("google")}
                 >
-                  Continue with Google
+                  <b>G</b>Continue with Google
+                </button>
+                <div className="divider">or use email</div>
+              </>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit(mode);
+              }}
+            >
+              {mode !== "new" && (
+                <label>
+                  Email
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => emailSet(e.target.value)}
+                  />
+                </label>
+              )}
+              {mode !== "reset" && (
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                    minLength={mode === "login" ? 1 : 8}
+                    placeholder={
+                      mode === "login" ? "" : "At least 8 characters"
+                    }
+                    required
+                    value={password}
+                    onChange={(e) => pw(e.target.value)}
+                  />
+                </label>
+              )}
+              <button className="primary" disabled={busy}>
+                {busy ? "Please wait…" : title}
+              </button>
+            </form>
+            <p role="status">{msg}</p>
+            <div className="row">
+              <button
+                className="text"
+                disabled={busy}
+                onClick={() => next(mode === "login" ? "signup" : "login")}
+              >
+                {mode === "login" ? "Create account" : "Back to sign in"}
+              </button>
+              {mode === "login" && (
+                <button className="text" onClick={() => next("reset")}>
+                  Forgot password?
                 </button>
               )}
-              <button type="button" onClick={() => handle("create")}>
-                Create account
-              </button>
-              <button type="button" onClick={() => handle("reset")}>
-                Reset password
-              </button>
-            </>
-          )}
-          <p role="status">{msg}</p>
-        </form>
-      )}
+            </div>
+          </>
+        )}
+      </div>
     </Dialog>
   );
 }
@@ -406,6 +477,8 @@ function exportRun(run: Run, type: string) {
 }
 type Snapshot = Parameters<Parameters<Pipeline["analyze"]>[6]>[0];
 function App() {
+  const [sync, updateSync] = useState(""),
+    [failed, retry] = useState<Run>();
   const [page, go] = useState(0),
     [runs, list] = useState<Run[]>([]),
     [session, setSession] = useState<Run>(),
@@ -464,6 +537,10 @@ function App() {
       if (process.current?.stream) stop();
     };
     window.addEventListener("pagehide", releaseCamera);
+    const authError = new URLSearchParams(location.hash.slice(1)).get(
+      "error_description",
+    );
+    if (authError) msg(authError);
     const listener = auth?.auth.onAuthStateChange((event, s) => {
       if (event === "PASSWORD_RECOVERY") {
         sessionStorage.recover = "yes";
@@ -476,6 +553,8 @@ function App() {
         setSession(undefined);
         select(undefined);
         owner.current = s?.user.id;
+        updateSync("");
+        retry(undefined);
       }
       setUser(s?.user);
     });
@@ -522,21 +601,32 @@ function App() {
       });
     return () => controller.abort();
   }, [page]);
-  function store(r: Run) {
+  function store(r: Run, force = false) {
     setSession(r);
-    if (!persist && !runs.some((a) => a.id === r.id)) return;
-    list((items) =>
-      [r, ...items.filter((x) => x.id !== r.id)].sort(
-        (a, b) => b.date - a.date,
-      ),
-    );
+    if (!force && !persist && !runs.some((a) => a.id === r.id)) {
+      updateSync("Unsaved");
+      return;
+    }
+    updateSync("Saving…");
     pending.current = pending.current
       .then(async () => {
+        if (owner.current !== user?.id) return;
         await save(r, user?.id);
+        if (owner.current !== user?.id) return;
+        list((items) =>
+          [r, ...items.filter((x) => x.id !== r.id)].sort(
+            (a, b) => b.date - a.date,
+          ),
+        );
+        updateSync(user ? "Cloud saved" : "Saved locally");
+        retry((prev) => (prev?.id === r.id ? undefined : prev));
       })
-      .catch(() =>
-        msg("Unable to save this session. Export it before leaving."),
-      );
+      .catch(() => {
+        if (owner.current === user?.id) {
+          updateSync("Save failed");
+          retry(r);
+        }
+      });
   }
   function finish(r: Run) {
     if (["Video", "Sample"].includes(r.kind) && r.frames) {
@@ -626,8 +716,11 @@ function App() {
     <>
       <div className="headline">
         <div>
-          <h1>Recognition studio</h1>
-          <p>Read plates from images, video or a live camera.</p>
+          <span className="eyebrow">Automatic number plate recognition</span>
+          <h1>
+            Vision studio<span>.</span>
+          </h1>
+          <p>Scan a plate, compare readings and review the evidence.</p>
         </div>
         <div className="row actions">
           {busy ? (
@@ -718,6 +811,9 @@ function App() {
             </div>
             {!current ? (
               <div className="standby">
+                <div className="hud">
+                  PREVIEW <i /> SAMPLE REEL
+                </div>
                 <div className="reticle">
                   <i />
                   <i />
@@ -727,9 +823,9 @@ function App() {
                 </div>
                 <div className="sample">
                   <div>
-                    <span className="eyebrow">Guided sample</span>
-                    <h2>Try plate recognition</h2>
-                    <p>Six sample images in a 12-second clip.</p>
+                    <span className="eyebrow">01 — 06 / 00:12</span>
+                    <h2>Street sequence</h2>
+                    <p>Explore six plates with frame-by-frame replay.</p>
                   </div>
                   <button onClick={() => start("Sample")}>
                     <Play fill="currentColor" />
@@ -859,12 +955,12 @@ function App() {
                   ? "Looking for plates"
                   : session
                     ? "No plates found"
-                    : "No detections yet"}
+                    : "Awaiting input"}
               </h3>
               <p>
                 {session
                   ? "Try a clearer frame or a closer crop."
-                  : "Plate readings and confidence scores will appear here."}
+                  : "Choose a source to begin. Select any detection to inspect the OCR votes."}
               </p>
             </div>
           )}
@@ -924,26 +1020,7 @@ function App() {
             );
           })}
         </nav>
-        <div className="railArt">
-          <svg viewBox="0 0 200 150" fill="none" stroke="currentColor">
-            {Array.from({ length: 17 }, (_, i) => (
-              <path
-                key={i}
-                d={
-                  "M" +
-                  (-120 + 18 * i) +
-                  " 155 Q" +
-                  (35 + 8 * i) +
-                  " 98 " +
-                  (98 + 3 * i) +
-                  " 80 T" +
-                  (70 + 1 * i) +
-                  " 0"
-                }
-              />
-            ))}
-          </svg>
-        </div>
+
         <button
           className="identity"
           disabled={busy}
@@ -951,8 +1028,8 @@ function App() {
         >
           <UserCircle />
           <span>
-            {user?.email || "Guest workspace"}
-            <small>{user ? "Cloud storage" : "Local storage"}</small>
+            {user?.email || "Sign in"}
+            <small>{user ? "Cloud account" : "Guest mode"}</small>
           </span>
           <ChevronRight />
         </button>
@@ -960,14 +1037,19 @@ function App() {
       <main>
         <header>
           <div className="breadcrumb">
-            <span>Workspace</span>
+            <span>{sync || "Workspace"}</span>
             <ChevronRight />
             {nav[page]}
           </div>
-          <div className="brand mobile">
+          <button
+            disabled={busy}
+            onClick={() => (user ? go(3) : login(true))}
+            className="brand mobile"
+          >
             <img src="/mark.svg" alt="" />
-            RoadVision
-          </div>
+            RoadVision <UserCircle />
+          </button>
+          <span className="mobileSync">{sync}</span>
           <button className="text" disabled={busy} onClick={() => go(3)}>
             <span className="dot" />
             {remote ? "Server mode" : "On-device"}
@@ -975,6 +1057,12 @@ function App() {
           </button>
         </header>
         <section>
+          {failed && (
+            <div className="notice" role="alert">
+              Couldn’t save {failed.source}.{" "}
+              <button onClick={() => store(failed, true)}>Retry save</button>
+            </div>
+          )}
           {notice && (
             <div className="notice" role="alert">
               <Info />
@@ -1065,7 +1153,7 @@ function App() {
                   <Database />{" "}
                   {search || day
                     ? "No matching sessions"
-                    : "No saved sessions yet"}
+                    : "Your completed scans will appear here"}
                 </div>
               ) : (
                 sessions.map((r) => (
@@ -1205,7 +1293,15 @@ function App() {
                   "Guest workspace · history stays in this browser."}
               </p>
               {user ? (
-                <button onClick={() => auth?.auth.signOut()}>Sign out</button>
+                <button
+                  onClick={async () => {
+                    await pending.current;
+                    const result = await auth?.auth.signOut({ scope: "local" });
+                    if (result?.error) msg(result.error.message);
+                  }}
+                >
+                  Sign out
+                </button>
               ) : (
                 <button onClick={() => login(true)}>
                   {auth ? "Sign in" : "About local mode"}
